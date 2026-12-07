@@ -59,8 +59,9 @@ foreach($event in $secEvents | Where-Object Id -eq 4726){
     Write-Host "`t`t   [-] The user $($delUser['TargetUserName']) was removed at $($event.TimeCreated)" -ForegroundColor Yellow
 }
 
+# May be very noisy so this is moved to failedAuths.ps1
 <#
-Write-Host "`n`t`t[!] Searching for target failed Authentications (Past X min)"
+Write-Host "`n`t`t[!] Searching for target failed Authentications (All Time)"
 foreach($event in $secEvents | Where-Object Id -eq 4625){
     $failedAuth = Get-EventFields $event
     if ($failedAuth['LogonType'] -notin '2', '3', '8'){continue}

@@ -206,6 +206,12 @@
   <ItemGroup>
     <None Include="Duplicity.aps" />
     <None Include="README.md" />
+    <None Include="src\extended\DUPLICITY_PowerShell\netTrafficInspect.ps1" />
+    <None Include="src\extended\DUPLICITY_PowerShell\BBB.ps1" />
+    <None Include="src\extended\DUPLICITY_PowerShell\failedAuths.ps1" />
+    <None Include="src\extended\DUPLICITY_PowerShell\XXX.ps1" />
+    <None Include="src\extended\DUPLICITY_PowerShell\YYY.ps1" />
+    <None Include="src\extended\DUPLICITY_PowerShell\ZZZ.ps1" />
     <None Include="src\extended\PowerShell\eventViewer.ps1" />
     <None Include="THIRD-PARTY-NOTICES.md">
       <SubType>
