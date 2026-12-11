@@ -40,7 +40,7 @@ foreach($event in $sysEvents | Where-Object Id -eq 7045){
 Write-Host "`n`t[?] Parsing Security Log"
 $secEvents = Get-WinEvent -FilterHashtable @{
         LogName = "Security"
-        Id = 1102, 4625, 4726, 5025, 5029, 5030, 5035, 5037
+        Id = 1102, 4625, 4663, 4660, 4726, 5025, 5029, 5030, 5035, 5037
     } -ErrorAction SilentlyContinue
 
 Write-Host "`n`t`t[!] Searching for Cleared Security Log"
@@ -58,6 +58,21 @@ foreach($event in $secEvents | Where-Object Id -eq 4726){
     $delUser = Get-EventFields $event
     Write-Host "`t`t   [-] The user $($delUser['TargetUserName']) was removed at $($event.TimeCreated)" -ForegroundColor Yellow
 }
+
+# Under development in the event that sysinternals not Installed
+<#
+Write-Host "`n`t`t[!] Checking Recent File System Activity (Past 2 hours)"
+$modifyBits = 0x2 -bor 0x4 -bor 0x10 -bor 0x40 -bor 0x100 -bor 0x10000 -bor 0x40000 -bor 0x80000
+$apps = "C:\Windows\explorer.exe", "MsMpEng.exe", "C:\Windows\System32\RuntimeBroker.exe", " C:\Windows\System32\svchost.exe", "C:\Windows\System32\CompatTelRunner.exe", " C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+foreach($event in $secEvents | Where-Object {$_.Id -in 4663, 4660 -and $_.TimeCreated -ge (Get-Date).AddHours(-2)}){
+    $foundFile = Get-EventFields $event
+    if ($event.Id -eq 4660 -and -not ($foundFile.ProcessName -in $apps)){
+        Write-Host "`t`t   [-] The file / folder '$($foundFile.ObjectName)' was deleted at $($event.TimeCreated)" -ForegroundColor Red
+    } elseif ($event.Id -eq 4663 -and -not ($foundFile.AccessMask -in $modifyBits -or $foundFile.ProcessName -in $apps)){
+        Write-Host "`t`t   [-] '$($foundFile.ObjectName)' was created / modifed by $($foundFile.ProcessName) at $($event.TimeCreated)" -ForegroundColor Yellow
+    }
+}
+#>
 
 # May be very noisy so this is moved to failedAuths.ps1
 <#
@@ -83,10 +98,12 @@ foreach($event in $secEvents | Where-Object Id -eq 4625){
 
 ############### APPLICATION ###############
 Write-Host "`n`t[?] Parsing Application Log"
+<#
 $appEvents = Get-WinEvent -FilterHashtable @{
         LogName = "Application"
         Id = XXX
     } -ErrorAction SilentlyContinue
+#>
 
 ############### MS DEFENDER ###############
 Write-Host "`n`t[?] Parsing MS Defender Log"
