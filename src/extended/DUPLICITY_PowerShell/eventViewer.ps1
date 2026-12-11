@@ -40,8 +40,14 @@ foreach($event in $sysEvents | Where-Object Id -eq 7045){
 Write-Host "`n`t[?] Parsing Security Log"
 $secEvents = Get-WinEvent -FilterHashtable @{
         LogName = "Security"
-        Id = 1102, 4625, 4663, 4660, 4726, 5025, 5029, 5030, 5035, 5037
+        Id = 1102, 4624, 4625, 4663, 4660, 4672, 4720, 4726, 5025, 5029, 5030, 5035, 5037, 5038
     } -ErrorAction SilentlyContinue
+
+Write-Host "`n`t`t[!] Searching for Invalid Signings"
+foreach($event in $secEvents | Where-Object Id -eq 5038){
+    $info = Get-EventFields $event
+    Write-Host "`t`t   [-] Windows detected an unexpected signature / hash of '$(info.param1)' at $($event.TimeCreated)" -ForegroundColor Red
+}
 
 Write-Host "`n`t`t[!] Searching for Cleared Security Log"
 foreach($event in $secEvents | Where-Object Id -eq 1102){
@@ -53,10 +59,56 @@ foreach($event in $secEvents | Where-Object Id -in 5025, 5029, 5030, 5035, 5037)
     Write-Host "`t`t   [-] The Firewall was stopped or errored at $($event.TimeCreated)" -ForegroundColor Red
 }
 
+$initialAccess = @{
+    '2' = 'Interactive Login'
+    '3' = 'Network Login (SMB, WinRM, etc.)'
+    '8' = 'Network Cleartext (EX: IIS)'
+    '10' = 'RDP'
+}
+
+Write-Host "`n`t`t[!] Parsing Security Log for Admin logons"
+$logonIndex = @{}
+$serviceSids = 'S-1-5-18', 'S-1-5-19', 'S-1-5-20'
+
+foreach($event in $secEvents | Where-Object Id -eq 4624){
+    $initAuth = Get-EventFields $event
+    $id = $initAuth['TargetLogonId']
+    if (-not $logonIndex.ContainsKey($id)) {
+        $logonIndex[$id] = [System.Collections.Generic.List[object]]::new()
+    }
+    $logonIndex[$id].Add([pscustomobject]@{ Time = $event.TimeCreated; Fields = $initAuth })
+}
+foreach($event in $secEvents | Where-Object Id -eq 4672){
+    $adminAuth = Get-EventFields $event
+    if ($adminAuth['SubjectUserSid'] -in $serviceSids -or $adminAuth['SubjectUserName'] -like '*$') { continue }
+    $id = $adminAuth['SubjectLogonId']
+    if (-not $logonIndex.ContainsKey($id)) { continue }
+    
+     $match = $logonIndex[$id] |
+        Where-Object { [math]::Abs(($_.Time - $event.TimeCreated).TotalSeconds) -le 5 } |
+        Select-Object -First 1
+    if (-not $match) { continue }
+    $logon = $match.Fields
+    if ($logon['LogonType'] -notin $initialAccess.keys) { continue }
+    $user = "$($adminAuth['SubjectDomainName'])\$($adminAuth['SubjectUserName'])"
+
+    Write-Host "`t`t   [-] Admin logon for account $user at $($event.TimeCreated)" -ForegroundColor Yellow
+    Write-Host "`t`t`t  Authenticated via: $($initialAccess[$logon['LogonType']])"
+    if ($logon['IpAddress'] -and $logon['IpAddress'] -ne '-') {
+        Write-Host "`t`t`t  Source IP: $($logon['IpAddress'])"
+    }
+}
+
 Write-Host "`n`t`t[!] Searching for Deleted Users"
 foreach($event in $secEvents | Where-Object Id -eq 4726){
     $delUser = Get-EventFields $event
     Write-Host "`t`t   [-] The user $($delUser['TargetUserName']) was removed at $($event.TimeCreated)" -ForegroundColor Yellow
+}
+
+Write-Host "`n`t`t[!] Searching for Added Users"
+foreach($event in $secEvents | Where-Object Id -eq 4720){
+    $addUser = Get-EventFields $event
+    Write-Host "`t`t   [-] The user $($addUser['TargetUserName']) was added at $($event.TimeCreated)" -ForegroundColor Yellow
 }
 
 # Under development in the event that sysinternals not Installed
@@ -109,7 +161,7 @@ $appEvents = Get-WinEvent -FilterHashtable @{
 Write-Host "`n`t[?] Parsing MS Defender Log"
 $defendEvents = Get-WinEvent -FilterHashtable @{
         LogName = "Microsoft-Windows-Windows Defender/Operational"
-        Id = 1117, 1118, 1119, 1120, 5001, 5010, 5012
+        Id = 1117, 1118, 1119, 1120, 1121, 1122, 5001, 5010, 5012
     } -ErrorAction SilentlyContinue
 
 Write-Host "`t`t[!] Defender Sucessful Remedations" -ForegroundColor Green
@@ -121,7 +173,7 @@ foreach($event in $defendEvents | Where-Object Id -eq 1117){
 }
 
 Write-Host "`n`t`t[!] Defender FAILED Remedations"
-foreach($event in $defendEvents | Where-Object Id -in 1118, 1119, 1120){
+foreach($event in $defendEvents | Where-Object Id -in  1118, 1119, 1120){
     $failed = Get-EventFields $event
     $isResolved = $defendEvents | Where-Object {
         $_.Id -eq 1117 -and (Get-EventFields $_)['Detection ID'] -eq $failed['Detection ID']
@@ -149,5 +201,10 @@ foreach($event in $defendEvents | Where-Object Id -in 5001, 5010, 5012){
     Write-Host "`t`t`t$($event.TimeCreated) $($infoID[$event.Id])" -ForegroundColor Yellow
 }
 
-# Etc...
-# Write-Host "`n`t[?] Parsing XXXX Log"
+Write-Host "`n`t`t[!] Defender ASR Rule Findings"
+foreach($event in $defendEvents | Where-Object Id -in  1122, 1121){
+    $asrData = Get-EventFields $event
+    if ($($asrData.Path) -eq 'C:\Windows\System32\svchost.exe'){continue}
+    $action  = if ($evt.Id -eq 1121) { 'blocked' } else { 'audited' }
+    Write-Host "`t`t`t$($event.TimeCreated) ASR rule $action an action. '$($asrData.Path)' Attempted to access $($asrData.'Process Name')" -ForegroundColor Yellow
+}
